@@ -210,7 +210,6 @@ async function restore(store, request) {
                 gate.phase = "restored";
                 staging.prepare("UPDATE metadata SET generation=?,maintenance=?,last_backup_attempt=0 WHERE singleton=1")
                     .run(gate.new_generation, JSON.stringify(gate));
-                staging.prepare("UPDATE members SET owner_client=NULL,owner_session=NULL,lease=NULL,claimed_generation=NULL").run();
                 staging.exec("COMMIT");
             }
             catch (error) {

@@ -9,7 +9,8 @@ export function findSession(db: DatabaseSync, taskId: string, sessionId: string)
   return db.prepare("SELECT session_id,member_id,short_id FROM member_sessions WHERE task_id=? AND session_id=?").get(taskId, sessionId) as SessionIdentity | undefined;
 }
 
-/** 写事务内固定会话归属；短前缀冲突时逐字加长，已有短 ID 保持不变。 */
+/** 写事务内固定会话归属；短后缀冲突时向左多取一位，已有短 ID 保持不变。
+ *  显示取后 8 位：UUIDv7 的前 8 位是毫秒时间戳高位，同一分钟内建的会话完全一样。 */
 export function bindSession(db: DatabaseSync, taskId: string, sessionId: string, memberId: string): SessionIdentity {
   requireValue(db.isTransaction, "IDENTITY", "会话归属必须在写事务内登记");
   const prior = findSession(db, taskId, sessionId);
@@ -19,10 +20,10 @@ export function bindSession(db: DatabaseSync, taskId: string, sessionId: string,
   }
   const chars = Array.from(sessionId);
   let size = Math.min(8, chars.length);
-  let shortId = chars.slice(0, size).join("");
+  let shortId = chars.slice(-size).join("");
   while (db.prepare("SELECT 1 FROM member_sessions WHERE task_id=? AND short_id=?").get(taskId, shortId)) {
     requireValue(size < chars.length, "IDENTITY", "会话 ID 与已有短 ID 完全重合；请使用 Pi 提供的完整会话 UUID");
-    shortId = chars.slice(0, ++size).join("");
+    shortId = chars.slice(-++size).join("");
   }
   db.prepare("INSERT INTO member_sessions(task_id,session_id,member_id,short_id) VALUES(?,?,?,?)").run(taskId, sessionId, memberId, shortId);
   return { session_id: sessionId, member_id: memberId, short_id: shortId };

@@ -18,7 +18,7 @@ export class Store {
         this.path = join(this.directory, "collab.sqlite3");
         if (initialize)
             mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-        requireValue(existsSync(this.directory), "NOT_INITIALIZED", "数据库尚未初始化；使用 open 的 create 显式创建任务");
+        requireValue(existsSync(this.directory), "NOT_INITIALIZED", "数据库尚未初始化，请先创建房间");
         this.warnings = databaseFilesystem(this.directory);
         const present = existsSync(this.path);
         requireValue(present || initialize, "NOT_INITIALIZED", "数据库不存在，不能自动创建替代库");
@@ -104,7 +104,7 @@ export class Store {
         const point = anchor(value);
         const event = point.seq ? this.one("SELECT id FROM events WHERE task_id=? AND seq=?", task.id, point.seq) : undefined;
         if (point.seq > task.event_seq || (point.seq && event?.id !== point.event_id)) {
-            throw new CollabError("HISTORY_DIVERGED", "任务历史倒退或分歧，请核对当前合同后从零重新同步", {
+            throw new CollabError("HISTORY_DIVERGED", "房间历史已变化，请重新查询", {
                 observed_sequence_gap: Math.max(0, point.seq - task.event_seq), current_seq: task.event_seq, after: point,
             });
         }

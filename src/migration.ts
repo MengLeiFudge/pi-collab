@@ -23,11 +23,9 @@ export async function migrate(): Promise<Record<string, unknown>> {
     db.function("collab_protocol", { deterministic: true }, () => version);
     db.exec("BEGIN IMMEDIATE");
     version = Number(db.prepare("PRAGMA user_version").get()!.user_version);
-    requireValue(version === 1 || version === 2, "SCHEMA", `仅支持显式 schema 1/2 → ${schemaVersion} 迁移`);
+    requireValue(version >= 1 && version < schemaVersion, "SCHEMA", `仅支持已知旧版本升级到 schema ${schemaVersion}`);
     const meta = db.prepare("SELECT * FROM metadata WHERE singleton=1").get()!;
     requireValue(!meta.maintenance, "MAINTENANCE", "已有维护操作，先用原版本 recover 核对");
-    const busy = db.prepare("SELECT count(*) AS n FROM assignments a JOIN assignment_revisions r ON r.id=a.current_revision WHERE r.state!='released'").get()!;
-    requireValue(busy.n === 0, "MAINTENANCE", "先停止写入并释放所有 assignment，再迁移");
     db.prepare("UPDATE metadata SET maintenance=? WHERE singleton=1").run(JSON.stringify({ id, kind: "backup", pid: process.pid, process_start: processIdentity(process.pid), started_at: new Date().toISOString(), phase: `schema-${schemaVersion}-migration` }));
     db.exec("COMMIT");
     acquired = true;

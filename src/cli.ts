@@ -6,7 +6,7 @@ import { failure, requireValue } from "./protocol.ts";
 async function input(args: string[]): Promise<{ command: string; value: Record<string, unknown> }> {
   const command = args.shift() || "help";
   if (command === "--help" || command === "help") {
-    process.stdout.write("collab open|read|show|post|update|resolve|export|snapshot [--input FILE | --json JSON] [--client NAME] [--session-id ID]\ncollab maintain backups|backup|restore|recover|migrate [相同输入选项]\n省略 --input/--json 时从标准输入读取 JSON；身份也可由 COLLAB_CLIENT/COLLAB_SESSION_ID 注入。\nCLI open 默认只读；join:true 配合 model、request_id 加入，写入附 membership 凭证。Pi 原生工具自动处理身份。read 缺省未读，也支持 latest/range/matches 与 author/keyword；续页传 next。详细字段见 docs/collab.md。\n");
+    process.stdout.write("pi-collab maintain backups|backup|restore|recover|migrate [--input FILE | --json JSON]\n维护字段见 docs/maintenance.md。省略输入选项时可从标准输入读取 JSON。\n");
     return { command: "help", value: {} };
   }
   let action: string | undefined;
@@ -49,7 +49,7 @@ async function input(args: string[]): Promise<{ command: string; value: Record<s
 
 /** stdout 只写一个结构化结果；提交后响应中断可用同一 request_id 重试。 */
 async function main(): Promise<void> {
-  let snapshotRequest: unknown;
+  let request: Record<string, unknown> | undefined;
   try {
     const [major, minor] = process.versions.node.split(".").map(Number);
     requireValue(major === 22 && minor >= 19 || major >= 24, "RUNTIME", "pi-collab 需要 Node ^22.19.0 || >=24.0.0");
@@ -58,30 +58,18 @@ async function main(): Promise<void> {
     const { execute, requestFrom } = await import("./service.ts");
     const parsed = await input(process.argv.slice(2));
     if (parsed.command === "help") return;
+    request = parsed.value;
     if (parsed.command === "maintain" && parsed.value.action === "migrate") {
       const { migrate } = await import("./migration.ts");
       process.stdout.write(JSON.stringify(await migrate()) + "\n");
       return;
     }
-    if (parsed.command === "bridge") {
-      const { executeBridge } = await import("./bridge.ts");
-      process.stdout.write(JSON.stringify(executeBridge(parsed.value)) + "\n");
-      return;
-    }
-    const controller = new AbortController();
-    const cancel = (): void => controller.abort();
-    if (parsed.command === "snapshot") {
-      snapshotRequest = parsed.value.request_id;
-      process.once("SIGTERM", cancel); process.once("SIGINT", cancel);
-    }
-    try {
-      const result = await execute(requestFrom(parsed.value, parsed.command), controller.signal);
-      process.stdout.write(JSON.stringify(result) + "\n");
-    } finally {
-      process.removeListener("SIGTERM", cancel); process.removeListener("SIGINT", cancel);
-    }
+    const result = await execute(requestFrom(parsed.value, parsed.command));
+    process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {
-    process.stdout.write(JSON.stringify({ ...failure(error), ...(snapshotRequest ? { request_id: snapshotRequest } : {}) }) + "\n");
+    process.stdout.write(JSON.stringify({ ...failure(error), ...(request?.request_id === undefined ? {} : {
+      request_id: request.request_id, database_id: request.database_id, generation: request.generation,
+    }) }) + "\n");
     process.exitCode = 1;
   }
 }
