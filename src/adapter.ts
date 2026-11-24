@@ -5,7 +5,11 @@ import type { Command } from "./protocol.ts";
 import type { DatabaseIdentity } from "./presence.ts";
 import type { Invoke, Selection, registerReceiver } from "./receiver.ts";
 
-export interface AdapterRequest { command: Command; input?: Record<string, unknown> }
+export interface AdapterRequest {
+  command: Command;
+  input?: Record<string, unknown>;
+  retry?: DatabaseIdentity & { request_id: string };
+}
 
 function requestId(sessionId: string, callId: string): string {
   const bytes = createHash("sha256").update(`${sessionId}\0${callId}`).digest().subarray(0, 16);
@@ -19,20 +23,15 @@ export function createAdapter(invoke: Invoke, receiver: ReturnType<typeof regist
   return async (callId: string, request: AdapterRequest, ctx: ExtensionContext, signal?: AbortSignal) => {
     const sessionId = ctx.sessionManager.getSessionId();
     const command = request.command;
-    const { task_id, request_id, database_id, generation } = request.input ?? {};
-    const input: Record<string, unknown> = command === "join" ? { task_id, request_id, database_id, generation } : { ...request.input };
-    for (const key of Object.keys(input)) {
-      if (key !== "detail" && input[key] === "") delete input[key];
-    }
+    const input = { ...request.input };
     const selected = receiver.selected();
     const roomRequired = command === "leave" || command === "send" || command === "update" || command === "query" && input.target === "message";
     if (roomRequired) input.task_id ??= selected?.task_id;
-    const explicitRetry = input.request_id !== undefined || input.database_id !== undefined || input.generation !== undefined;
+    const retry = request.retry;
     try {
       requireValue(!roomRequired || input.task_id, "JOIN_REQUIRED", "请先加入房间或传入房间 ID");
       if (command !== "query") {
-        if (explicitRetry) requireValue(input.request_id && input.database_id && input.generation, "INPUT",
-          "重试须同时填写原结果里的 request_id、database_id、generation。发起新操作时省略这三个字段。");
+        if (retry) Object.assign(input, retry);
         else {
           input.request_id = requestId(sessionId, callId);
           let identity: DatabaseIdentity | undefined = receiver.connected();

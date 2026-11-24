@@ -32,22 +32,52 @@ class FoldedText {
     }
     invalidate() { this.text.invalidate(); }
 }
+const rawCallEntry = "collab.raw-call";
 /** 工具行的键盘与鼠标展开由 Pi 自带容器维护；不另设快捷键。 */
-export const toolRenderers = {
-    renderCall(args, theme, context) {
-        const command = args?.command;
-        const title = `Collab · ${typeof command === "string" ? command : "operation"}`;
-        if (context.expanded)
-            return new Text(`${title}\n${JSON.stringify(args, null, 2)}`, 0, 0);
-        return { render: width => [truncateToWidth(theme.fg("toolTitle", title), width)], invalidate() { } };
-    },
-    renderResult(result, options, theme, context) {
-        const body = result.content.filter(item => item.type === "text").map(item => item.text).join("\n");
-        const details = result.details;
-        const summary = details?.result?.error?.message ?? `Collab · ${details?.command ?? "operation"}`;
-        return new FoldedText(summary, body, () => options.expanded, theme, context);
-    },
-};
+export function registerToolRendering(pi) {
+    const captured = new Map();
+    pi.on("session_start", (_event, ctx) => {
+        captured.clear();
+        for (const entry of ctx.sessionManager.getEntries()) {
+            if (entry.type !== "custom" || entry.customType !== rawCallEntry)
+                continue;
+            const call = entry.data;
+            if (typeof call?.id === "string" && typeof call.arguments === "string")
+                captured.set(call.id, call.arguments);
+        }
+    });
+    pi.on("provider_stream_event", event => {
+        const data = event.data;
+        const item = data?.item;
+        if (data?.type !== "response.output_item.done" || item?.type !== "function_call" || item.name !== "collab" ||
+            typeof item.call_id !== "string" || typeof item.id !== "string" || typeof item.arguments !== "string")
+            return;
+        const id = `${item.call_id}|${item.id}`;
+        if (captured.has(id))
+            return;
+        captured.set(id, item.arguments);
+        pi.appendEntry(rawCallEntry, { id, arguments: item.arguments });
+    });
+    return {
+        renderCall(args, theme, context) {
+            const command = args?.command;
+            const title = `Collab · ${typeof command === "string" ? command : "operation"}`;
+            if (context.expanded) {
+                const raw = captured.get(context.toolCallId);
+                const source = raw === undefined ? "Pi 会话记录的工具参数" : "上游响应中的原始 arguments";
+                const body = raw === undefined ? JSON.stringify(args, null, 2) : raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+                return new Text(`${title}\n${source}\n${body}`, 0, 0);
+            }
+            return { render: width => [truncateToWidth(theme.fg("toolTitle", title), width)], invalidate() { } };
+        },
+        renderResult(result, options, theme, context) {
+            const body = result.content.filter(item => item.type === "text").map(item => item.text).join("\n");
+            const details = result.details;
+            const summary = details?.result?.error?.message ?? (details?.command ? `Collab · ${details.command}` : body.split("\n", 1)[0] || "Collab");
+            return new FoldedText(summary, body, () => options.expanded, theme, context);
+        },
+    };
+}
 /** 自定义消息没有工具容器，鼠标状态由消息对象持有，原生展开状态变化时同步。 */
 export function registerRendering(pi) {
     const states = new WeakMap();
