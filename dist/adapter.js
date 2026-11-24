@@ -11,20 +11,24 @@ export function createAdapter(invoke, receiver) {
     return async (callId, request, ctx, signal) => {
         const sessionId = ctx.sessionManager.getSessionId();
         const command = request.command;
-        const input = { ...request.input };
+        const { task_id, request_id, database_id, generation } = request.input ?? {};
+        const input = command === "join" ? { task_id, request_id, database_id, generation } : { ...request.input };
+        for (const key of Object.keys(input)) {
+            if (key !== "detail" && input[key] === "")
+                delete input[key];
+        }
         const selected = receiver.selected();
         const roomRequired = command === "leave" || command === "send" || command === "update" || command === "query" && input.target === "message";
         if (roomRequired)
             input.task_id ??= selected?.task_id;
-        const explicitRetry = input.request_id !== undefined;
-        if (command !== "query")
-            input.request_id ??= requestId(sessionId, callId);
+        const explicitRetry = input.request_id !== undefined || input.database_id !== undefined || input.generation !== undefined;
         try {
             requireValue(!roomRequired || input.task_id, "JOIN_REQUIRED", "请先加入房间或传入房间 ID");
             if (command !== "query") {
                 if (explicitRetry)
-                    requireValue(input.database_id && input.generation, "INPUT", "重试时传回原请求的 database_id 和 generation");
+                    requireValue(input.request_id && input.database_id && input.generation, "INPUT", "重试须同时填写原结果里的 request_id、database_id、generation。发起新操作时省略这三个字段。");
                 else {
+                    input.request_id = requestId(sessionId, callId);
                     let identity = receiver.connected();
                     if (!identity)
                         identity = await invoke("connect", command === "create" ? { prepare_creation: true } : {}, ctx, signal);
