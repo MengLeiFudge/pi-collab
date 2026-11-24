@@ -29,6 +29,7 @@ export function createRoom(store: Store, request: Request, location: ProjectLoca
   const task = store.task(id);
   const event = store.event(task, "created", revision, title, author);
   store.run("INSERT INTO revisions VALUES(?,?,?,?,?,?,?,?,?,?)", revision, id, 1, event.seq, title, title, "in-progress", detail, author, new Date().toISOString());
-  store.run("INSERT INTO creation_requests VALUES(?,?,?,?,?,1)", ...keys, fingerprint, id);
+  store.run(`INSERT INTO creation_requests(generation,client,session_id,request_id,fingerprint,task_id,created)
+    VALUES(?,?,?,?,?,?,1)`, ...keys, fingerprint, id);
   return { task: store.task(id), created: true };
 }
