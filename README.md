@@ -30,7 +30,7 @@ pi install npm:@mengleifudge/pi-collab
 
 交接消息可以写成「登录超时修复已提交 `7a12bcd`，请审核，通过后安排下一项。」分工和审核通过消息协商，文件编辑和 Git 操作用各会话自己的工具。
 
-完整字段见[工具调用](docs/collab.md)，备份和故障处理见[数据库维护](docs/maintenance.md)。
+完整字段见[工具调用](docs/collab.md)，备份和故障处理见[数据库维护](docs/maintenance.md)。何时另开会话、何时由负责人派子任务，见[会话与角色分工](docs/session-roles.md)。
 
 ## 开发
 
