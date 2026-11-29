@@ -12,6 +12,8 @@ import { registerRendering, registerToolRendering } from "./rendering.ts";
 import { agentDirectory } from "./signals.ts";
 
 export default function collabExtension(pi: ExtensionAPI): void {
+  const disabled = (process.env.PI_COLLAB_DISABLE ?? "").trim().toLowerCase();
+  if (disabled === "1" || disabled === "true" || disabled === "yes") return;
   requireValue(typeof pi.registerEntryRenderer === "function", "HOST_VERSION", "pi-collab 需要 Pi 1.5.2 或更新版本");
   const cli = fileURLToPath(new URL("./cli.js", import.meta.url));
   const runner = new ProcessRunner();

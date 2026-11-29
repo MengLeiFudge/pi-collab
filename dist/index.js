@@ -8,6 +8,9 @@ import { registerReceiver } from "./receiver.js";
 import { registerRendering, registerToolRendering } from "./rendering.js";
 import { agentDirectory } from "./signals.js";
 export default function collabExtension(pi) {
+    const disabled = (process.env.PI_COLLAB_DISABLE ?? "").trim().toLowerCase();
+    if (disabled === "1" || disabled === "true" || disabled === "yes")
+        return;
     requireValue(typeof pi.registerEntryRenderer === "function", "HOST_VERSION", "pi-collab 需要 Pi 1.5.2 或更新版本");
     const cli = fileURLToPath(new URL("./cli.js", import.meta.url));
     const runner = new ProcessRunner();
